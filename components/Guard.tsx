@@ -44,7 +44,7 @@ export default function Guard({ children }: { children: React.ReactNode }) {
   };
 
   return (
-    <div className="mx-auto max-w-2xl p-4 pb-24 sm:pb-4">
+    <div className="mx-auto max-w-2xl p-3 pb-24 sm:p-4">
       {/* Desktop and tablet: top bar with every link */}
       <nav className="mb-6 hidden items-center justify-between gap-x-4 border-b line pb-3 text-sm sm:flex">
         <div className="flex items-center gap-x-4 font-medium">

@@ -1,5 +1,5 @@
 "use client";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import WorkoutDetail from "@/components/WorkoutDetail";
 import RunCard from "@/components/RunCard";
 import type { Activity } from "@/lib/activities";
@@ -24,6 +24,56 @@ type Props = {
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const GLYPH: Partial<Record<Status, string>> = { done: "✓", missed: "✕", skipped: "–" };
 const CELL_CLASS: Partial<Record<Status, string>> = { done: "cal-done", missed: "cal-missed", skipped: "cal-skipped" };
+
+const SHORT: Record<string, string> = {
+  easy: "Easy", long: "Long", tempo: "Tempo", hills: "Hills", intervals: "Intvl",
+  progression: "Prog", recovery: "Recov", fartlek: "Fart", race: "Race",
+};
+
+// Explains the symbols on the calendar (opened from the i button)
+function Key({ hasPlan, onClose }: { hasPlan: boolean; onClose: () => void }) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+  const Row = ({ chip, text }: { chip: React.ReactNode; text: string }) => (
+    <li className="flex items-center gap-3">
+      <span className="flex w-10 shrink-0 justify-center">{chip}</span>
+      <span>{text}</span>
+    </li>
+  );
+  const box = "flex h-8 w-9 items-start justify-between rounded-md border line px-1 py-0.5 text-[10px] leading-none";
+  return (
+    <div className="fixed inset-0 z-40 flex items-end justify-center bg-black/50 p-4 sm:items-center" onClick={onClose}>
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Calendar key"
+        className="w-full max-w-sm rounded-lg border line bg-[var(--background)] p-5 shadow-xl"
+        style={{ marginBottom: "env(safe-area-inset-bottom)" }}
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="mb-3 flex items-center justify-between">
+          <h3 className="font-semibold">Calendar key</h3>
+          <button className="btn-ghost" onClick={onClose} aria-label="Close">
+            Close
+          </button>
+        </div>
+        <ul className="space-y-3 text-sm">
+          {hasPlan && <Row chip={<span className={`${box} cal-plan`}>12</span>} text="Shaded: a day in your plan" />}
+          {hasPlan && <Row chip={<span className={`${box} cal-done`}>12<span>✓</span></span>} text="Done" />}
+          {hasPlan && <Row chip={<span className={`${box} cal-missed`}>12<span>✕</span></span>} text="Missed" />}
+          {hasPlan && <Row chip={<span className={`${box} cal-skipped`}>12<span>–</span></span>} text="Skipped" />}
+          {hasPlan && <Row chip={<span className="text-base">★</span>} text="Race day" />}
+          <Row chip={<span className="font-semibold">▸</span>} text="A run you did (from your watch)" />
+          <Row chip={<span className="cal-today text-xs">27</span>} text="Today" />
+          <Row chip={<span className="text-center text-[11px] leading-tight"><b>42</b><br /><span className="muted">/50</span></span>} text="Km column: km run / km planned that week" />
+        </ul>
+      </div>
+    </div>
+  );
+}
 
 const monthStart = (d: Date) => new Date(d.getFullYear(), d.getMonth(), 1);
 const fromISO = (iso: string) => new Date(iso + "T00:00:00");
@@ -127,6 +177,19 @@ export default function PlanCalendar({ startDate, workouts, paces, goalSeconds, 
   const [selected, setSelected] = useState<string | null>(() => (byDate.has(todayISO) || runsByDate.has(todayISO) ? todayISO : null));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [showKey, setShowKey] = useState(false);
+  const scrollNext = useRef(false);
+
+  // Tapping a day jumps to its details
+  const pick = (iso: string) => {
+    scrollNext.current = true;
+    setSelected(iso);
+  };
+  useEffect(() => {
+    if (!scrollNext.current) return;
+    scrollNext.current = false;
+    requestAnimationFrame(() => document.getElementById("day-detail")?.scrollIntoView({ behavior: "smooth", block: "start" }));
+  }, [selected]);
 
   function statusOf(w: Workout, iso: string): Status {
     if (w.type === "rest") return "rest";
@@ -177,11 +240,20 @@ export default function PlanCalendar({ startDate, workouts, paces, goalSeconds, 
 
   return (
     <div>
-      {hasPlan && (
-        <p className="mb-3 text-sm muted">
-          {counts.done} done · {counts.missed} missed · {counts.skipped} skipped · {counts.upcoming} to go
+      <div className="mb-3 flex items-center justify-between gap-3">
+        <p className="text-sm muted">
+          {hasPlan ? `${counts.done} done · ${counts.missed} missed · ${counts.skipped} skipped · ${counts.upcoming} to go` : "Your runs"}
         </p>
-      )}
+        <button
+          type="button"
+          onClick={() => setShowKey(true)}
+          aria-label="Calendar key"
+          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-current text-sm font-semibold italic leading-none muted"
+        >
+          i
+        </button>
+      </div>
+      {showKey && <Key hasPlan={hasPlan} onClose={() => setShowKey(false)} />}
 
       <div className="mb-2 flex items-center justify-between">
         <button className="btn-ghost" aria-label="Previous month" onClick={() => shiftMonth(-1)}>
@@ -204,7 +276,7 @@ export default function PlanCalendar({ startDate, workouts, paces, goalSeconds, 
         </button>
       </div>
 
-      <div className="grid grid-cols-[1.75rem_repeat(7,minmax(0,1fr))_2.5rem] gap-1">
+      <div className="grid grid-cols-[1.25rem_repeat(7,minmax(0,1fr))_2rem] gap-[3px] sm:grid-cols-[1.75rem_repeat(7,minmax(0,1fr))_2.5rem] sm:gap-1">
         <div className="pb-1 text-center text-xs muted">Wk</div>
         {WEEKDAYS.map((d) => (
           <div key={d} className="pb-1 text-center text-xs muted">
@@ -224,7 +296,7 @@ export default function PlanCalendar({ startDate, workouts, paces, goalSeconds, 
           return [
             <div
               key={row[0] + "-wk"}
-              className={`flex items-center justify-center text-[11px] ${planWeek ? "cal-weeklabel font-semibold" : ""}`}
+              className={`flex items-center justify-center text-[11px] ${planWeek ? "cal-weeklabel font-semibold cal-wk" : ""}`}
             >
               {planWeek ? `W${planWeek}` : ""}
             </div>,
@@ -242,13 +314,13 @@ export default function PlanCalendar({ startDate, workouts, paces, goalSeconds, 
                     <button
                       key={iso}
                       type="button"
-                      onClick={() => setSelected(iso)}
+                      onClick={() => pick(iso)}
                       aria-pressed={iso === selected}
                       aria-label={`${formatDate(date)}: ran ${fmtKm(km)} km`}
                       className={`cal-cell cal-ran ${inMonth ? "" : "cal-other-month"} ${iso === selected ? "cal-selected" : ""}`}
                     >
                       <span className={`whitespace-nowrap text-xs ${isToday ? "cal-today" : ""}`}>{day}</span>
-                      <span className="font-medium">{fmtKm(km)} km</span>
+                      <span className="font-medium">{fmtKm(km)}<span className="hidden sm:inline"> km</span></span>
                     </button>
                   );
                 }
@@ -266,7 +338,7 @@ export default function PlanCalendar({ startDate, workouts, paces, goalSeconds, 
                 <button
                   key={iso}
                   type="button"
-                  onClick={() => setSelected(iso)}
+                  onClick={() => pick(iso)}
                   aria-pressed={iso === selected}
                   aria-label={`${formatDate(date)}: ${isRest ? "rest day" : `${isRace ? "race day" : w.type} ${w.distance_km ?? ""} km`}, ${st}`}
                   className={`cal-cell cal-plan ${CELL_CLASS[st] ?? ""} ${iso === selected ? "cal-selected" : ""}`}
@@ -279,11 +351,17 @@ export default function PlanCalendar({ startDate, workouts, paces, goalSeconds, 
                     <span className="opacity-60">Rest</span>
                   ) : (
                     <>
-                      <span className={isRace ? "font-bold" : "font-medium capitalize"}>{isRace ? "Race day" : w.type}</span>
-                      <span className="opacity-70">{w.distance_km ? `${w.distance_km} km` : ""}</span>
+                      <span className={isRace ? "font-bold" : "font-medium capitalize"}>
+                        <span className="sm:hidden">{SHORT[w.type] ?? w.type}</span>
+                        <span className="hidden sm:inline">{isRace ? "Race day" : w.type}</span>
+                      </span>
+                      <span className="opacity-70">
+                        {w.distance_km ? w.distance_km : ""}
+                        {w.distance_km ? <span className="hidden sm:inline"> km</span> : null}
+                      </span>
                     </>
                   )}
-                  {kmOn(iso) > 0 && <span className="font-semibold">▸ {fmtKm(kmOn(iso))} km</span>}
+                  {kmOn(iso) > 0 && <span className="font-semibold">▸{fmtKm(kmOn(iso))}<span className="hidden sm:inline"> km</span></span>}
                 </button>
               );
             }),
@@ -299,10 +377,12 @@ export default function PlanCalendar({ startDate, workouts, paces, goalSeconds, 
         })}
       </div>
 
-      <p className="mt-2 text-xs muted">{hasPlan ? "Shaded = your plan · ✓ Done · ✕ Missed (dashed) · – Skipped · ★ Race day · " : ""}▸ = a run you did · Km column: km run / km planned that week · circled = today</p>
+      <p className="mt-2 text-xs muted">
+        Tap a day to see it. Tap <span className="italic">i</span> for the key. Distances are in km.
+      </p>
 
       {!selW && selected && (runsByDate.get(selected)?.length ?? 0) > 0 && (
-        <div className="panel mt-4 space-y-2 rounded border line p-4">
+        <div id="day-detail" className="panel mt-4 scroll-mt-4 space-y-2 rounded border line p-4">
           <h3 className="font-semibold">{formatDate(fromISO(selected), true)}</h3>
           {runsByDate.get(selected)!.map((r) => <RunCard key={r.id} run={r} />)}
         </div>
@@ -324,7 +404,7 @@ export default function PlanCalendar({ startDate, workouts, paces, goalSeconds, 
       )}
 
       {selW && selected && selStatus && (
-        <div className="panel mt-4 rounded border line p-4">
+        <div id="day-detail" className="panel mt-4 scroll-mt-4 rounded border line p-4">
           <div className="mb-1 flex items-baseline justify-between gap-3">
             <h3 className="font-semibold">{formatDate(fromISO(selected), true)}</h3>
             <span className="text-sm muted">

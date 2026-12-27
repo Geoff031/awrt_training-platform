@@ -135,3 +135,13 @@ a, button { touch-action: manipulation; }
   body { overflow-x: hidden; }
   table { display: block; overflow-x: auto; }
 }
+
+/* Calendar on a phone: tighter cells so labels stay inside the day block */
+.cal-cell { min-width: 0; overflow: hidden; }
+@media (max-width: 639px) {
+  .cal-cell { padding: 0.125rem 0.1875rem; font-size: 0.625rem; min-height: 4rem; }
+  .cal-weeklabel { font-size: 0.625rem; }
+  .cal-out { min-height: 2.25rem; overflow: visible; }
+  .cal-today { margin: -0.0625rem 0 0 -0.125rem; }
+  .cal-wk { writing-mode: vertical-rl; transform: rotate(180deg); }
+}
