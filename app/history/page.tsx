@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import Guard from "@/components/Guard";
+import { REFRESH_EVENT } from "@/lib/garmin-sync";
 import BarChart from "@/components/BarChart";
 import { HistoryRun, loadHistoryRuns } from "@/lib/activities";
 import { PB_DISTANCES, avgPace, inMonth, inYear, monthlyKm, personalBests, records, runsPerWeek, totalsOf, yearlyKm } from "@/lib/history";
@@ -34,7 +35,10 @@ export default function History() {
   const [year, setYear] = useState(thisYear);
 
   useEffect(() => {
-    loadHistoryRuns().then(setRuns);
+    const go = () => loadHistoryRuns().then(setRuns);
+    go();
+    window.addEventListener(REFRESH_EVENT, go);
+    return () => window.removeEventListener(REFRESH_EVENT, go);
   }, []);
 
   const view = useMemo(() => {

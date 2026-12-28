@@ -1,9 +1,10 @@
 "use client";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { supabase } from "@/lib/supabase";
 import { Activity, loadActivities } from "@/lib/activities";
 import Guard from "@/components/Guard";
+import { REFRESH_EVENT } from "@/lib/garmin-sync";
 import CommentThread, { PlanComment } from "@/components/CommentThread";
 import PlanCalendar, { LogEntry, LogInput, LogStatus } from "@/components/PlanCalendar";
 import { DISTANCE_KM, Workout, formatDate, formatDuration, formatPace, toISODate, trainingPaces } from "@/lib/pace";
@@ -138,8 +139,8 @@ export default function MyPlan() {
   const [comments, setComments] = useState<PlanComment[]>([]);
   const [runs, setRuns] = useState<Activity[] | null>(null);
 
-  useEffect(() => {
-    async function load() {
+  const load = useCallback(async () => {
+    {
       const { data } = await supabase
         .from("user_plans")
         .select("id,start_date,goal_time_seconds,plans(title,goal_distance,created_by,plan_workouts(*))")
@@ -170,9 +171,17 @@ export default function MyPlan() {
       }
       setItems(plans);
     }
-    load();
-    loadActivities().then(setRuns);
   }, []);
+
+  useEffect(() => {
+    const go = () => {
+      load();
+      loadActivities().then(setRuns);
+    };
+    go();
+    window.addEventListener(REFRESH_EVENT, go);
+    return () => window.removeEventListener(REFRESH_EVENT, go);
+  }, [load]);
 
   async function log(userPlanId: string, workoutId: string, input: LogInput | null) {
     const { error } = input
